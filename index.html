@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>現代極簡倒數計時器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Inter 與 JetBrains Mono (確保等寬數字美感) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'ring-flash': 'ringFlash 1.2s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        ringFlash: {
+                            '0%, 100%': { opacity: '1', transform: 'scale(1)' },
+                            '50%': { opacity: '0.6', transform: 'scale(1.02)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂隱藏數字輸入框的上下箭頭，保持介面極簡 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        /* 等寬數字設定 */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* SVG 圓環平滑過渡效果 */
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.1s linear, stroke 0.3s ease;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+
+    <!-- 頂部導覽列：標題、音效控制、深淺色切換 -->
+    <header class="w-full max-w-4xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 dark:bg-indigo-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
+                <!-- 時鐘圖示 -->
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+            </div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">專注計時器</h1>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- 試聽提示音按鈕 -->
+            <button id="testSoundBtn" title="試聽結束提示音" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                </svg>
+                <span class="hidden sm:inline">試聽音效</span>
+            </button>
+
+            <!-- 靜音切換按鈕 -->
+            <button id="muteToggleBtn" title="開啟/關閉提示音" class="p-2.5 rounded-xl bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition" aria-label="靜音切換">
+                <!-- 音量開啟圖示 -->
+                <svg id="soundOnIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                </svg>
+                <!-- 靜音圖示 (預設隱藏) -->
+                <svg id="soundOffIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+                </svg>
+            </button>
+
+            <!-- 深淺色模式切換按鈕 -->
+            <button id="themeToggleBtn" title="切換深色/淺色模式" class="p-2.5 rounded-xl bg-slate-200/70 hover:bg-slate-300/70 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition" aria-label="深淺色模式切換">
+                <!-- 太陽圖示 (深色模式時顯示) -->
+                <svg id="sunIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                </svg>
+                <!-- 月亮圖示 (淺色模式時顯示) -->
+                <svg id="moonIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要計時器容器 -->
+    <main class="w-full max-w-xl mx-auto px-4 sm:px-6 my-auto py-4">
+        <div id="timerCard" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl shadow-slate-200/60 dark:shadow-black/40 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 transition-all duration-300">
+            
+            <!-- 時間到提示橫幅 (預設隱藏) -->
+            <div id="alarmBanner" class="hidden mb-6 p-4 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-between animate-pulse-fast">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-3 w-3 relative">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span>
+                    </span>
+                    <div>
+                        <p class="font-bold text-sm sm:text-base" id="alarmTitleText">時間到！</p>
+                        <p class="text-xs opacity-80">計時已完成，點擊重設或關閉提醒</p>
+                    </div>
+                </div>
+                <button id="dismissAlarmBtn" class="px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+                    停止提醒
+                </button>
+            </div>
+
+            <!-- 事件標題輸入區 -->
+            <div class="mb-6 text-center">
+                <div class="relative inline-block w-full max-w-xs sm:max-w-sm">
+                    <input 
+                        type="text" 
+                        id="eventTitleInput" 
+                        placeholder="輸入計時事項（例如：專注工作）" 
+                        maxlength="30"
+                        class="w-full text-center bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200/60 dark:hover:bg-slate-800 focus:bg-white dark:focus:bg-slate-950 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 font-medium text-base sm:text-lg px-4 py-2.5 rounded-2xl border border-transparent focus:border-indigo-500 focus:outline-none transition-all"
+                    >
+                </div>
+            </div>
+
+            <!-- 圓形進度條與大字體時間顯示 -->
+            <div id="ringContainer" class="relative flex items-center justify-center my-4 sm:my-6">
+                <svg class="w-64 h-64 sm:w-72 sm:h-72 drop-shadow-sm" viewBox="0 0 260 260">
+                    <!-- 背景軌道圓環 -->
+                    <circle 
+                        cx="130" cy="130" r="116" 
+                        fill="transparent" 
+                        stroke-width="10" 
+                        class="stroke-slate-200 dark:stroke-slate-800 transition-colors"
+                    />
+                    <!-- 動態進度圓環 -->
+                    <circle 
+                        id="progressRing"
+                        cx="130" cy="130" r="116" 
+                        fill="transparent" 
+                        stroke-width="10" 
+                        stroke-linecap="round"
+                        class="progress-ring-circle stroke-indigo-600 dark:stroke-indigo-500"
+                    />
+                </svg>
+
+                <!-- 圓環中央數字與狀態顯示 -->
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span id="statusBadge" class="text-xs font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 mb-2">
+                        準備就緒
+                    </span>
+                    <div id="timeDisplay" class="font-mono text-4xl sm:text-5xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                        00:05:00
+                    </div>
+                    <div id="endTimeEstimate" class="text-xs text-slate-400 dark:text-slate-500 mt-2 h-4 font-medium">
+                        <!-- 預計結束時間將在此動態顯示 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主要控制按鈕區：開始/暫停、重設 -->
+            <div class="flex items-center justify-center gap-3 sm:gap-4 mt-6 mb-8">
+                <button id="startPauseBtn" class="flex-1 max-w-[180px] py-3.5 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold text-base sm:text-lg shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2">
+                    <!-- 播放圖示 -->
+                    <svg id="playIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+                        <polygon points="5 3 19 12 5 21 5 3"/>
+                    </svg>
+                    <!-- 暫停圖示 -->
+                    <svg id="pauseIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 fill-current hidden" viewBox="0 0 24 24">
+                        <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
+                    </svg>
+                    <span id="startPauseText">開始</span>
+                </button>
+
+                <button id="resetBtn" class="py-3.5 px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 active:scale-[0.98] text-slate-700 dark:text-slate-200 font-semibold text-base transition-all flex items-center justify-center gap-2" title="重設為初始設定時間">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+                    </svg>
+                    <span>重設</span>
+                </button>
+            </div>
+
+            <!-- 分隔線 -->
+            <div class="border-t border-slate-200/80 dark:border-slate-800 my-6"></div>
+
+            <!-- 時間設定面板 (計時運行時可鎖定或直接調整) -->
+            <div id="settingsPanel" class="space-y-5 transition-opacity duration-200">
+                <!-- 自訂時、分、秒輸入 -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2.5 text-center">
+                        自訂時間設定
+                    </label>
+                    <div class="grid grid-cols-3 gap-3 max-w-xs mx-auto">
+                        <!-- 小時 -->
+                        <div class="bg-slate-100/80 dark:bg-slate-800/70 rounded-2xl p-2.5 text-center border border-transparent focus-within:border-indigo-500 transition">
+                            <input type="number" id="hoursInput" min="0" max="99" value="0" class="w-full bg-transparent text-center font-mono text-xl sm:text-2xl font-bold text-slate-800 dark:text-white focus:outline-none tabular-nums">
+                            <span class="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">小時</span>
+                        </div>
+                        <!-- 分鐘 -->
+                        <div class="bg-slate-100/80 dark:bg-slate-800/70 rounded-2xl p-2.5 text-center border border-transparent focus-within:border-indigo-500 transition">
+                            <input type="number" id="minutesInput" min="0" max="59" value="5" class="w-full bg-transparent text-center font-mono text-xl sm:text-2xl font-bold text-slate-800 dark:text-white focus:outline-none tabular-nums">
+                            <span class="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">分鐘</span>
+                        </div>
+                        <!-- 秒數 -->
+                        <div class="bg-slate-100/80 dark:bg-slate-800/70 rounded-2xl p-2.5 text-center border border-transparent focus-within:border-indigo-500 transition">
+                            <input type="number" id="secondsInput" min="0" max="59" value="0" class="w-full bg-transparent text-center font-mono text-xl sm:text-2xl font-bold text-slate-800 dark:text-white focus:outline-none tabular-nums">
+                            <span class="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">秒</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 常用快捷時間按鈕 -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2.5 text-center">
+                        常用快捷設定
+                    </label>
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                        <button type="button" data-minutes="1" data-label="快速計時" class="preset-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition">
+                            1 分鐘
+                        </button>
+                        <button type="button" data-minutes="5" data-label="短暫休息" class="preset-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition">
+                            5 分鐘
+                        </button>
+                        <button type="button" data-minutes="10" data-label="冥想放鬆" class="preset-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition">
+                            10 分鐘
+                        </button>
+                        <button type="button" data-minutes="25" data-label="番茄鐘專注" class="preset-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition">
+                            🍅 25 分鐘
+                        </button>
+                        <button type="button" data-minutes="45" data-label="深度工作" class="preset-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-500/20 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition">
+                            45 分鐘
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 底部提示列 -->
+    <footer class="w-full max-w-4xl mx-auto px-4 py-4 text-center text-xs text-slate-400 dark:text-slate-500">
+        提示：按下鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">Space</kbd> 空白鍵可快速開始或暫停計時
+    </footer>
+
+    <script>
+        /**
+         * 現代極簡倒數計時器核心邏輯
+         * 包含：高精度時間戳記計算 (防止背景分頁誤差)、SVG 進度條同步、Web Audio API 合成提示音
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM 元素參考 ---
+            const htmlEl = document.documentElement;
+            const themeToggleBtn = document.getElementById('themeToggleBtn');
+            const sunIcon = document.getElementById('sunIcon');
+            const moonIcon = document.getElementById('moonIcon');
+
+            const muteToggleBtn = document.getElementById('muteToggleBtn');
+            const soundOnIcon = document.getElementById('soundOnIcon');
+            const soundOffIcon = document.getElementById('soundOffIcon');
+            const testSoundBtn = document.getElementById('testSoundBtn');
+
+            const timerCard = document.getElementById('timerCard');
+            const alarmBanner = document.getElementById('alarmBanner');
+            const alarmTitleText = document.getElementById('alarmTitleText');
+            const dismissAlarmBtn = document.getElementById('dismissAlarmBtn');
+
+            const eventTitleInput = document.getElementById('eventTitleInput');
+            const ringContainer = document.getElementById('ringContainer');
+            const progressRing = document.getElementById('progressRing');
+            const statusBadge = document.getElementById('statusBadge');
+            const timeDisplay = document.getElementById('timeDisplay');
+            const endTimeEstimate = document.getElementById('endTimeEstimate');
+
+            const startPauseBtn = document.getElementById('startPauseBtn');
+            const startPauseText = document.getElementById('startPauseText');
+            const playIcon = document.getElementById('playIcon');
+            const pauseIcon = document.getElementById('pauseIcon');
+            const resetBtn = document.getElementById('resetBtn');
+
+            const settingsPanel = document.getElementById('settingsPanel');
+            const hoursInput = document.getElementById('hoursInput');
+            const minutesInput = document.getElementById('minutesInput');
+            const secondsInput = document.getElementById('secondsInput');
+            const presetBtns = document.querySelectorAll('.preset-btn');
+
+            // --- SVG 圓環幾何計算 ---
+            const radius = progressRing.r.baseVal.value;
+            const circumference = 2 * Math.PI * radius;
+            progressRing.style.strokeDasharray = `${circumference} ${circumference}`;
+            progressRing.style.strokeDashoffset = 0;
+
+            // --- 計時器狀態變數 ---
+            let initialTotalMs = 5 * 60 * 1000; // 預設 5 分鐘 (毫秒)
+            let remainingMs = initialTotalMs;
+            let endTimestamp = null;
+            let animationFrameId = null;
+            let isRunning = false;
+            let isAlarmActive = false;
+            let alarmIntervalId = null;
+            let isMuted = false;
+            let audioCtx = null;
+
+            // --- 1. 深淺色模式管理 ---
+            function updateThemeIcons() {
+                const isDark = htmlEl.classList.contains('dark');
+                if (isDark) {
+                    sunIcon.classList.remove('hidden');
+                    moonIcon.classList.add('hidden');
+                } else {
+                    sunIcon.classList.add('hidden');
+                    moonIcon.classList.remove('hidden');
+                }
+            }
+
+            themeToggleBtn.addEventListener('click', () => {
+                htmlEl.classList.toggle('dark');
+                updateThemeIcons();
+            });
+            updateThemeIcons();
+
+            // --- 2. Web Audio API 合成提示音引擎 ---
+            function initAudioContext() {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            }
+
+            /**
+             * 播放清脆悅耳的三連音和弦提示聲
+             */
+            function playChime(forcePlay = false) {
+                if (isMuted && !forcePlay) return;
+                try {
+                    initAudioContext();
+                    const now = audioCtx.currentTime;
+                    // C6, E6, G6 清脆和弦頻率 (Hz)
+                    const frequencies = [1046.50, 1318.51, 1567.98];
+                    
+                    frequencies.forEach((freq, index) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + index * 0.12);
+                        
+                        // 柔和的包絡線 (Envelope) 避免爆音
+                        gain.gain.setValueAtTime(0.001, now + index * 0.12);
+                        gain.gain.exponentialRampToValueAtTime(0.22, now + index * 0.12 + 0.03);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.12 + 0.85);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        
+                        osc.start(now + index * 0.12);
+                        osc.stop(now + index * 0.12 + 0.9);
+                    });
+                } catch (e) {
+                    console.warn('音訊播放受限:', e);
+                }
+            }
+
+            muteToggleBtn.addEventListener('click', () => {
+                isMuted = !isMuted;
+                if (isMuted) {
+                    soundOnIcon.classList.add('hidden');
+                    soundOffIcon.classList.remove('hidden');
+                } else {
+                    soundOnIcon.classList.remove('hidden');
+                    soundOffIcon.classList.add('hidden');
+                }
+            });
+
+            testSoundBtn.addEventListener('click', () => {
+                playChime(true);
+            });
+
+            // --- 3. 畫面格式化與進度條更新 ---
+            function formatTime(ms) {
+                // 向上取整至秒，避免剛按下開始時直接少一秒的視覺落差
+                const totalSeconds = Math.ceil(ms / 1000);
+                const hrs = Math.floor(totalSeconds / 3600);
+                const mins = Math.floor((totalSeconds % 3600) / 60);
+                const secs = totalSeconds % 60;
+
+                const pad = (num) => String(num).padStart(2, '0');
+                return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+            }
+
+            function updateProgressRing() {
+                if (initialTotalMs <= 0) {
+                    progressRing.style.strokeDashoffset = circumference;
+                    return;
+                }
+                const ratio = Math.max(0, Math.min(1, remainingMs / initialTotalMs));
+                const offset = circumference - ratio * circumference;
+                progressRing.style.strokeDashoffset = offset;
+
+                // 最後 10 秒切換為警示琥珀/紅色
+                if (remainingMs > 0 && remainingMs <= 10000 && isRunning) {
+                    progressRing.classList.remove('stroke-indigo-600', 'dark:stroke-indigo-500');
+                    progressRing.classList.add('stroke-amber-500');
+                } else if (!isAlarmActive) {
+                    progressRing.classList.remove('stroke-amber-500', 'stroke-rose-500');
+                    progressRing.classList.add('stroke-indigo-600', 'dark:stroke-indigo-500');
+                }
+            }
+
+            function updateEndTimeDisplay() {
+                if (isRunning && remainingMs > 0) {
+                    const targetDate = new Date(Date.now() + remainingMs);
+                    const hrs = String(targetDate.getHours()).padStart(2, '0');
+                    const mins = String(targetDate.getMinutes()).padStart(2, '0');
+                    endTimeEstimate.textContent = `預計 ${hrs}:${mins} 結束`;
+                } else {
+                    endTimeEstimate.textContent = '';
+                }
+            }
+
+            function renderDisplay() {
+                const formatted = formatTime(remainingMs);
+                timeDisplay.textContent = formatted;
+                updateProgressRing();
+
+                // 同步更新瀏覽器分頁標題，方便多工查看
+                const titlePrefix = eventTitleInput.value.trim() ? `${eventTitleInput.value.trim()} - ` : '';
+                if (isRunning) {
+                    document.title = `(${formatted}) ${titlePrefix}專注計時器`;
+                } else if (isAlarmActive) {
+                    document.title = `⏰ 時間到！${titlePrefix}專注計時器`;
+                } else {
+                    document.title = '現代極簡倒數計時器';
+                }
+            }
+
+            // --- 4. 計時器核心運作邏輯 ---
+            function tick() {
+                if (!isRunning) return;
+
+                const now = Date.now();
+                remainingMs = Math.max(0, endTimestamp - now);
+                renderDisplay();
+
+                if (remainingMs <= 0) {
+                    handleTimerComplete();
+                } else {
+                    animationFrameId = requestAnimationFrame(tick);
+                }
+            }
+
+            function startTimer() {
+                if (isAlarmActive) stopAlarm();
+                if (remainingMs <= 0) {
+                    // 若時間為 0，嘗試從輸入框讀取
+                    syncInputsToTime();
+                    if (remainingMs <= 0) return;
+                }
+
+                initAudioContext(); // 透過使用者互動解鎖瀏覽器音訊權限
+                isRunning = true;
+                endTimestamp = Date.now() + remainingMs;
+
+                // 更新 UI 狀態
+                startPauseText.textContent = '暫停';
+                playIcon.classList.add('hidden');
+                pauseIcon.classList.remove('hidden');
+                startPauseBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-indigo-600/25');
+                startPauseBtn.classList.add('bg-amber-500', 'hover:bg-amber-600', 'shadow-amber-500/25');
+
+                statusBadge.textContent = '計時中';
+                statusBadge.className = 'text-xs font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 mb-2';
+
+                // 鎖定設定面板避免誤觸
+                settingsPanel.classList.add('opacity-50', 'pointer-events-none');
+                updateEndTimeDisplay();
+
+                animationFrameId = requestAnimationFrame(tick);
+            }
+
+            function pauseTimer() {
+                isRunning = false;
+                if (animationFrameId) {
+                    cancelAnimationFrame(animationFrameId);
+                }
+
+                // 恢復開始按鈕外觀
+                startPauseText.textContent = '繼續';
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+                startPauseBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600', 'shadow-amber-500/25');
+                startPauseBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-indigo-600/25');
+
+                statusBadge.textContent = '已暫停';
+                statusBadge.className = 'text-xs font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 mb-2';
+
+                settingsPanel.classList.remove('opacity-50', 'pointer-events-none');
+                updateEndTimeDisplay();
+                renderDisplay();
+            }
+
+            function resetTimer() {
+                isRunning = false;
+                if (animationFrameId) {
+                    cancelAnimationFrame(animationFrameId);
+                }
+                stopAlarm();
+
+                remainingMs = initialTotalMs;
+
+                startPauseText.textContent = '開始';
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+                startPauseBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600', 'shadow-amber-500/25');
+                startPauseBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-indigo-600/25');
+
+                statusBadge.textContent = '準備就緒';
+                statusBadge.className = 'text-xs font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 mb-2';
+
+                settingsPanel.classList.remove('opacity-50', 'pointer-events-none');
+                updateEndTimeDisplay();
+                renderDisplay();
+            }
+
+            // --- 5. 時間結束與提醒動畫 ---
+            function handleTimerComplete() {
+                isRunning = false;
+                remainingMs = 0;
+                isAlarmActive = true;
+
+                // 視覺閃爍與橫幅顯示
+                const title = eventTitleInput.value.trim();
+                alarmTitleText.textContent = title ? `「${title}」時間到！` : '時間到！';
+                alarmBanner.classList.remove('hidden');
+
+                timerCard.classList.add('ring-4', 'ring-rose-500/50', 'border-rose-500');
+                ringContainer.classList.add('animate-ring-flash');
+                progressRing.classList.remove('stroke-indigo-600', 'dark:stroke-indigo-500', 'stroke-amber-500');
+                progressRing.classList.add('stroke-rose-500');
+
+                statusBadge.textContent = '計時結束';
+                statusBadge.className = 'text-xs font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 mb-2';
+
+                startPauseText.textContent = '開始';
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+                startPauseBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600', 'shadow-amber-500/25');
+                startPauseBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-indigo-600/25');
+
+                settingsPanel.classList.remove('opacity-50', 'pointer-events-none');
+                updateEndTimeDisplay();
+                renderDisplay();
+
+                // 立即播放一次提示音，並每 2.5 秒重複提醒直到使用者關閉
+                playChime();
+                alarmIntervalId = setInterval(() => {
+                    playChime();
+                }, 2500);
+            }
+
+            function stopAlarm() {
+                isAlarmActive = false;
+                if (alarmIntervalId) {
+                    clearInterval(alarmIntervalId);
+                    alarmIntervalId = null;
+                }
+                alarmBanner.classList.add('hidden');
+                timerCard.classList.remove('ring-4', 'ring-rose-500/50', 'border-rose-500');
+                ringContainer.classList.remove('animate-ring-flash');
+                progressRing.classList.remove('stroke-rose-500');
+                progressRing.classList.add('stroke-indigo-600', 'dark:stroke-indigo-500');
+                renderDisplay();
+            }
+
+            // --- 6. 輸入框與快捷按鈕互動 ---
+            function syncInputsToTime() {
+                let hrs = parseInt(hoursInput.value, 10) || 0;
+                let mins = parseInt(minutesInput.value, 10) || 0;
+                let secs = parseInt(secondsInput.value, 10) || 0;
+
+                // 限制合理範圍
+                hrs = Math.max(0, Math.min(99, hrs));
+                mins = Math.max(0, Math.min(59, mins));
+                secs = Math.max(0, Math.min(59, secs));
+
+                hoursInput.value = hrs;
+                minutesInput.value = mins;
+                secondsInput.value = secs;
+
+                initialTotalMs = (hrs * 3600 + mins * 60 + secs) * 1000;
+                remainingMs = initialTotalMs;
+                stopAlarm();
+                renderDisplay();
+            }
+
+            [hoursInput, minutesInput, secondsInput].forEach(input => {
+                input.addEventListener('change', syncInputsToTime);
+                input.addEventListener('input', () => {
+                    // 即時預覽輸入變化
+                    const hrs = Math.max(0, Math.min(99, parseInt(hoursInput.value, 10) || 0));
+                    const mins = Math.max(0, Math.min(59, parseInt(minutesInput.value, 10) || 0));
+                    const secs = Math.max(0, Math.min(59, parseInt(secondsInput.value, 10) || 0));
+                    initialTotalMs = (hrs * 3600 + mins * 60 + secs) * 1000;
+                    remainingMs = initialTotalMs;
+                    renderDisplay();
+                });
+                // 點擊輸入框自動全選數字方便快速輸入
+                input.addEventListener('focus', function() {
+                    this.select();
+                });
+            });
+
+            presetBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (isRunning) pauseTimer();
+                    stopAlarm();
+
+                    const mins = parseInt(btn.dataset.minutes, 10);
+                    const label = btn.dataset.label;
+
+                    hoursInput.value = 0;
+                    minutesInput.value = mins;
+                    secondsInput.value = 0;
+
+                    // 若目前沒有自訂標題，或標題是先前的預設標籤，則自動帶入建議標題
+                    if (!eventTitleInput.value.trim() || eventTitleInput.dataset.isPreset === 'true') {
+                        eventTitleInput.value = label;
+                        eventTitleInput.dataset.isPreset = 'true';
+                    }
+
+                    syncInputsToTime();
+                });
+            });
+
+            eventTitleInput.addEventListener('input', () => {
+                eventTitleInput.dataset.isPreset = 'false';
+                renderDisplay();
+            });
+
+            // --- 7. 按鈕與鍵盤快捷鍵綁定 ---
+            startPauseBtn.addEventListener('click', () => {
+                if (isRunning) {
+                    pauseTimer();
+                } else {
+                    startTimer();
+                }
+            });
+
+            resetBtn.addEventListener('click', resetTimer);
+            dismissAlarmBtn.addEventListener('click', () => {
+                resetTimer();
+            });
+
+            // 空白鍵快捷操作 (排除正在輸入文字或數字時)
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space') {
+                    const activeTag = document.activeElement.tagName.toLowerCase();
+                    if (activeTag === 'input' || activeTag === 'textarea') return;
+
+                    e.preventDefault();
+                    if (isAlarmActive) {
+                        resetTimer();
+                    } else if (isRunning) {
+                        pauseTimer();
+                    } else {
+                        startTimer();
+                    }
+                }
+            });
+
+            // 初始化畫面渲染
+            renderDisplay();
+        });
+    </script>
+</body>
+</html>

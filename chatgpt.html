@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>倒數計時器</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: flex;
+  justify-content: center; align-items: center;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #101827, #202c45);
+  color: white;
+}
+.container {
+  width: 90%; max-width: 460px; padding: 40px 25px;
+  text-align: center; background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 25px; box-shadow: 0 20px 60px #0005;
+}
+h1 { font-size: 28px; margin-bottom: 35px; }
+.timer {
+  font-size: clamp(55px, 15vw, 85px); font-weight: bold;
+  letter-spacing: 3px; color: #65e6ff; margin: 30px 0;
+  font-variant-numeric: tabular-nums;
+}
+.inputs { display: flex; justify-content: center; gap: 12px; margin: 25px 0; }
+input {
+  width: 85px; padding: 13px 5px; border-radius: 10px;
+  border: 1px solid #ffffff30; background: #ffffff12;
+  color: white; font-size: 20px; text-align: center;
+}
+input:focus { outline: 2px solid #65e6ff; }
+label { display: flex; flex-direction: column; gap: 8px; color: #b9c7d9; font-size: 13px; }
+.buttons { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+button {
+  padding: 13px 23px; border: none; border-radius: 12px;
+  font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.2s;
+}
+button:hover { transform: translateY(-2px); filter: brightness(1.1); }
+.start { background: #65e6ff; color: #102033; }
+.pause { background: #ffc857; color: #292014; }
+.reset { background: #ffffff20; color: white; }
+.progress { height: 7px; background: #ffffff20; border-radius: 10px; overflow: hidden; margin-top: 35px; }
+.bar { height: 100%; width: 100%; background: #65e6ff; transition: width 0.3s; }
+.status { margin-top: 20px; color: #b9c7d9; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>⏳ 倒數計時器</h1>
+  <div class="timer" id="timer">05:00</div>
+  <div class="inputs">
+    <label>分鐘<input type="number" id="minutes" min="0" max="999" value="5"></label>
+    <label>秒數<input type="number" id="seconds" min="0" max="59" value="0"></label>
+  </div>
+  <div class="buttons">
+    <button class="start" id="startBtn">▶ 開始</button>
+    <button class="pause" id="pauseBtn">Ⅱ 暫停</button>
+    <button class="reset" id="resetBtn">↻ 重設</button>
+  </div>
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <div class="status" id="status">準備開始！</div>
+</div>
+<script>
+let total = 300;
+let remaining = 300;
+let interval = null;
+
+const timer = document.getElementById("timer");
+const minutes = document.getElementById("minutes");
+const seconds = document.getElementById("seconds");
+const bar = document.getElementById("bar");
+const status = document.getElementById("status");
+
+function updateDisplay() {
+  const m = Math.floor(remaining / 60);
+  const s = remaining % 60;
+  timer.textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  bar.style.width = (total > 0 ? remaining / total * 100 : 0) + "%";
+}
+
+function startTimer() {
+  if (interval !== null) return;
+  if (remaining <= 0) {
+    status.textContent = "請重新設定時間！";
+    return;
+  }
+  status.textContent = "倒數進行中...";
+  interval = setInterval(() => {
+    remaining--;
+    updateDisplay();
+    if (remaining <= 0) {
+      clearInterval(interval);
+      interval = null;
+      status.textContent = "🎉 時間到！";
+      alert("⏰ 倒數結束！");
+    }
+  }, 1000);
+}
+
+function pauseTimer() {
+  clearInterval(interval);
+  interval = null;
+  status.textContent = "已暫停";
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  interval = null;
+  const m = Math.max(0, Math.min(999, parseInt(minutes.value, 10) || 0));
+  const s = Math.max(0, Math.min(59, parseInt(seconds.value, 10) || 0));
+  minutes.value = m;
+  seconds.value = s;
+  total = m * 60 + s;
+  remaining = total;
+  status.textContent = "準備開始！";
+  updateDisplay();
+}
+
+document.getElementById("startBtn").addEventListener("click", startTimer);
+document.getElementById("pauseBtn").addEventListener("click", pauseTimer);
+document.getElementById("resetBtn").addEventListener("click", resetTimer);
+updateDisplay();
+</script>
+</body>
+</html>
